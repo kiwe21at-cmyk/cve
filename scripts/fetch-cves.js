@@ -100,24 +100,34 @@ async function buildFeed() {
   const startDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const endDate = now.toISOString();
 
-  const url = `https://api.vulncheck.com/rest/json/cves/2.0?pubStartDate=${encodeURIComponent(
+  // 결과는 게시일 오름차순(오래된 순)으로 오므로, 첫 페이지만 받으면 7일 구간의 가장 오래된 건만 얻는다.
+  // 총 건수를 먼저 확인한 뒤 마지막 페이지(가장 최신 MAX_ITEMS건)를 가져온다.
+  const MAX_ITEMS = 100;
+  const baseUrl = `https://api.vulncheck.com/rest/json/cves/2.0?pubStartDate=${encodeURIComponent(
     startDate
-  )}&pubEndDate=${encodeURIComponent(endDate)}&resultsPerPage=50&noRejected`;
+  )}&pubEndDate=${encodeURIComponent(endDate)}&noRejected`;
+  const headers = { Accept: 'application/json', apiKey: API_KEY };
+
+  const getPage = async (startIndex, perPage) => {
+    const res = await fetch(`${baseUrl}&startIndex=${startIndex}&resultsPerPage=${perPage}`, { headers });
+    if (!res.ok) {
+      throw new Error(`VulnCheck API failed with status ${res.status}`);
+    }
+    return res.json();
+  };
 
   console.log('Fetching CVEs from VulnCheck API...');
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-      apiKey: API_KEY
-    }
-  });
-
-  if (!response.ok) {
-    throw new Error(`VulnCheck API failed with status ${response.status}`);
-  }
-
-  const json = await response.json();
-  const rawItems = json.vulnerabilities || [];
+  const probe = await getPage(0, 1);
+  const totalResults = Number(probe.totalResults) || 0;
+  const startIndex = Math.max(0, totalResults - MAX_ITEMS);
+  const json = await getPage(startIndex, MAX_ITEMS);
+  const rawItems = (json.vulnerabilities || [])
+    .slice()
+    .sort((x, y) => (y.cve?.published || '').localeCompare(x.cve?.published || ''));
+  console.log(
+    `totalResults=${totalResults}, startIndex=${startIndex}, got=${rawItems.length}, ` +
+      `published ${rawItems.at(-1)?.cve?.published} ~ ${rawItems[0]?.cve?.published}`
+  );
 
   const payload = {
     timestamp: Date.now(),
