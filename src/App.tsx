@@ -117,7 +117,7 @@ export default function App() {
       setIsLoadingInitial(false);
 
       if (res.sourceType === 'API') {
-        setApiStatusText('VulnCheck · KISA 최근 7일 피드 연동');
+        setApiStatusText('VulnCheck · KISA 보호나라 최근 7일 피드 연동');
       } else if (res.sourceType === 'CACHE') {
         setApiStatusText('최근 7일 피드 (캐시 보호 모드)');
       } else {

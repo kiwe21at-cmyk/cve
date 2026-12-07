@@ -252,6 +252,44 @@ function parseNvdItem(item: NvdCveItem): Vulnerability {
   };
 }
 
+interface KisaAdvisory {
+  nttId: string;
+  title: string;
+  link: string;
+  pubDate: string;
+  cveIds: string[];
+  summary: string;
+}
+
+// KISA 보호나라 보안공지 -> 카드 데이터 (공지 1건 = 카드 1개)
+function parseKisaAdvisory(adv: KisaAdvisory, byCve: Map<string, Vulnerability>): Vulnerability {
+  const matched = adv.cveIds.map((id) => byCve.get(id)).filter((v): v is Vulnerability => Boolean(v));
+  // CVSS는 KISA 공지에 없으므로, 피드에 있는 연관 CVE 중 최댓값을 사용 (없으면 0)
+  const cvss = matched.length > 0 ? Math.max(...matched.map((v) => v.cvss)) : 0;
+  let severity: Vulnerability['severity'] = 'MEDIUM';
+  if (cvss >= 9.0) severity = 'CRITICAL';
+  else if (cvss >= 7.0) severity = 'HIGH';
+  else if (cvss > 0 && cvss < 4.0) severity = 'LOW';
+
+  const cveLine = adv.cveIds.length > 0 ? `\n\n관련 CVE: ${adv.cveIds.join(', ')}` : '';
+  return {
+    id: `kisa-${adv.nttId}`,
+    cveId: `KISA-${adv.nttId}`,
+    title: adv.title,
+    description: (adv.summary || adv.title) + cveLine,
+    cvss,
+    severity,
+    publishedAt: formatToKst(`${adv.pubDate}T00:00:00+09:00`),
+    affected: adv.cveIds.length > 0 ? adv.cveIds.slice(0, 3) : ['보안공지 원문 참조'],
+    vendor: adv.title.split(/\s+/)[0] || 'KISA',
+    exploitedInWild: matched.some((v) => v.exploitedInWild),
+    patchAvailable: true,
+    source: 'KISA',
+    solution: 'KISA 보호나라 보안공지 원문의 영향 받는 제품 및 해결 방안을 확인하여 최신 버전으로 업데이트하십시오.',
+    references: [adv.link]
+  };
+}
+
 export interface FetchResult {
   vulnerabilities: Vulnerability[];
   isLive: boolean;
@@ -278,7 +316,12 @@ export async function fetchLiveVulnerabilities(forceRefresh = false): Promise<Fe
       const payload = await res.json();
       if (payload && Array.isArray(payload.vulnerabilities)) {
         const rawItems: NvdCveItem[] = payload.vulnerabilities;
-        const fetchedVulns = rawItems.map(parseNvdItem);
+        const nvdVulns = rawItems.map(parseNvdItem);
+        const byCve = new Map(nvdVulns.map((v) => [v.cveId, v]));
+        const kisaVulns = Array.isArray(payload.kisaAdvisories)
+          ? (payload.kisaAdvisories as KisaAdvisory[]).map((a) => parseKisaAdvisory(a, byCve))
+          : [];
+        const fetchedVulns = [...nvdVulns, ...kisaVulns];
         let finalVulns = fetchedVulns.filter((v) => isWithinLast7Days(v.publishedAt));
         if (finalVulns.length === 0 && fetchedVulns.length > 0) {
           finalVulns = fetchedVulns;

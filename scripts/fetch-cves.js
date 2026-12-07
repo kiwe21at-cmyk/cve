@@ -4,7 +4,75 @@ import path from 'path';
 const CACHE_FILE = path.join(process.cwd(), 'public', 'cves.json');
 const API_KEY = process.env.VULNCHECK_API_KEY;
 
+const KISA_RSS_URL = 'https://www.boho.or.kr/kr/rss.do?bbsId=B0000133';
+const KISA_UA = 'Mozilla/5.0 (compatible; SecVigilBot/1.0)';
+
+const unCdata = (v) => (v || '').replace(/<!\[CDATA\[|\]\]>/g, '').trim();
+const pick = (xml, tag) => unCdata((xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`)) || [])[1]);
+const htmlToText = (html) =>
+  html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|tr|li|div)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*/g, '\n')
+    .trim();
+
+// KISA 보호나라 보안공지 최근 7일분 수집 (실패해도 빌드는 계속 진행)
+async function fetchKisaAdvisories() {
+  try {
+    const rssRes = await fetch(KISA_RSS_URL, { headers: { 'User-Agent': KISA_UA } });
+    if (!rssRes.ok) throw new Error(`RSS status ${rssRes.status}`);
+    const xml = await rssRes.text();
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const items = (xml.match(/<item>[\s\S]*?<\/item>/g) || [])
+      .map((it) => {
+        const link = pick(it, 'link');
+        return {
+          title: pick(it, 'title'),
+          link,
+          pubDate: pick(it, 'pubDate'),
+          nttId: (link.match(/nttId=(\d+)/) || [])[1]
+        };
+      })
+      .filter((it) => it.nttId && new Date(`${it.pubDate}T00:00:00+09:00`).getTime() >= sevenDaysAgo);
+
+    const advisories = [];
+    for (const it of items) {
+      let cveIds = [];
+      let summary = '';
+      try {
+        const res = await fetch(it.link, { headers: { 'User-Agent': KISA_UA } });
+        if (res.ok) {
+          const html = await res.text();
+          const start = html.indexOf('class="content_html"');
+          const body = start >= 0 ? html.slice(start) : html;
+          const end = body.indexOf('</div>\n\t\t</div>');
+          const content = end > 0 ? body.slice(0, end) : body.slice(0, 20000);
+          cveIds = [...new Set(content.match(/CVE-\d{4}-\d{4,}/g) || [])];
+          const text = htmlToText(content);
+          const cut = text.indexOf('□ 영향을 받는');
+          summary = (cut > 0 ? text.slice(0, cut) : text).slice(0, 800).trim();
+        }
+      } catch (e) {
+        console.warn(`KISA detail fetch failed (${it.nttId}):`, e.message);
+      }
+      advisories.push({ ...it, cveIds, summary });
+    }
+    console.log(`Fetched ${advisories.length} KISA advisories.`);
+    return advisories;
+  } catch (e) {
+    console.warn('KISA advisories fetch failed, continuing without them:', e.message);
+    return [];
+  }
+}
+
 async function buildFeed() {
+  const kisaAdvisories = await fetchKisaAdvisories();
   if (!API_KEY) {
     if (process.env.CI) {
       console.error('Error: VULNCHECK_API_KEY environment variable is missing in CI!');
@@ -20,7 +88,8 @@ async function buildFeed() {
         second: '2-digit',
         hour12: false
       }).format(new Date()),
-      vulnerabilities: []
+      vulnerabilities: [],
+      kisaAdvisories
     };
     fs.mkdirSync(path.dirname(CACHE_FILE), { recursive: true });
     fs.writeFileSync(CACHE_FILE, JSON.stringify(fallbackPayload, null, 2));
@@ -59,7 +128,8 @@ async function buildFeed() {
       second: '2-digit',
       hour12: false
     }).format(now),
-    vulnerabilities: rawItems
+    vulnerabilities: rawItems,
+    kisaAdvisories
   };
 
   fs.mkdirSync(path.dirname(CACHE_FILE), { recursive: true });
