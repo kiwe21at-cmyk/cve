@@ -321,11 +321,12 @@ export async function fetchLiveVulnerabilities(forceRefresh = false): Promise<Fe
         const kisaVulns = Array.isArray(payload.kisaAdvisories)
           ? (payload.kisaAdvisories as KisaAdvisory[]).map((a) => parseKisaAdvisory(a, byCve))
           : [];
-        const fetchedVulns = [...nvdVulns, ...kisaVulns];
-        let finalVulns = fetchedVulns.filter((v) => isWithinLast7Days(v.publishedAt));
-        if (finalVulns.length === 0 && fetchedVulns.length > 0) {
-          finalVulns = fetchedVulns;
-        }
+        // 7일 필터는 출처별로 따로 적용: 한쪽이 비어도 그 출처의 전체 목록으로 대체
+        const withinOrAll = (list: Vulnerability[]) => {
+          const recent = list.filter((v) => isWithinLast7Days(v.publishedAt));
+          return recent.length === 0 ? list : recent;
+        };
+        const finalVulns = [...withinOrAll(nvdVulns), ...withinOrAll(kisaVulns)];
         finalVulns.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
         const kisaCount = finalVulns.filter((v) => v.source === 'KISA').length;
 

@@ -184,7 +184,8 @@ export default function App() {
 
   const tagFilteredVulns = useMemo(() => {
     return vulns.filter((v) => {
-      if (selectedTags.length > 0) {
+      // KISA 보안공지는 태그와 무관하게 항상 표시
+      if (v.source !== 'KISA' && selectedTags.length > 0) {
         const matchesTag = selectedTags.some((tag) => {
           const tLower = tag.toLowerCase();
           const vendorMatch = v.vendor.toLowerCase().includes(tLower);
