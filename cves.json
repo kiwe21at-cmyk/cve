@@ -1,6 +1,6 @@
 {
-  "timestamp": 1796662117872,
-  "lastUpdated": "01:48:37",
+  "timestamp": 1796662802604,
+  "lastUpdated": "02:00:02",
   "vulnerabilities": [
     {
       "cve": {
@@ -9535,6 +9535,149 @@
           ]
         }
       }
+    }
+  ],
+  "kisaAdvisories": [
+    {
+      "title": "NVIDIA 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=73303",
+      "pubDate": "2026-12-07",
+      "nttId": "73303",
+      "cveIds": [
+        "CVE-2026-47561",
+        "CVE-2026-47511",
+        "CVE-2026-47500"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no NVIDIA社는 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no NVIDIA GPU Display에서 발생하는 경계 밖 쓰기 취약점(CVE-2026-47561, CVE-2026-47511) [2][3] \no NVIDIA GPU Display에서 발생하는 해제된 메모리 사용 취약점(CVE-2026-47500) [4]"
+    },
+    {
+      "title": "TeamViewer 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=73302",
+      "pubDate": "2026-12-04",
+      "nttId": "73302",
+      "cveIds": [
+        "CVE-2026-125688",
+        "CVE-2026-125689"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no TeamViewer社는 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no TeamViewer Full Client에서 발생하는 Out-of-bounds Write 취약점(CVE-2026-125688) [1][2] \no TeamViewer Full Client, Portable에서 발생하는 Out-of-bounds Write 취약점(CVE-2026-125689) [1][3]"
+    },
+    {
+      "title": "Veeam 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=73301",
+      "pubDate": "2026-12-04",
+      "nttId": "73301",
+      "cveIds": [
+        "CVE-2026-58072",
+        "CVE-2026-58073",
+        "CVE-2026-108144"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no Veeam社는 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1][2] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no Veeam Service Provider Console에서 발생하는 Path Traversal 취약점(CVE-2026-58072) [1][3] \no Veeam Service Provider Console에서 발생하는 Authentication Bypass Using an Alternate Path or Channel 취약점(CVE-2026-58073) [1][4] \no Veeam Backup & Replication에서 발생하는 Missing Authentication for Critical Function 취약점(CVE-2026-108144) [2][5]"
+    },
+    {
+      "title": "IBM 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=73300",
+      "pubDate": "2026-12-04",
+      "nttId": "73300",
+      "cveIds": [
+        "CVE-2026-118955",
+        "CVE-2026-119106",
+        "CVE-2026-121834",
+        "CVE-2026-121835",
+        "CVE-2026-126923",
+        "CVE-2026-126924",
+        "CVE-2026-126931",
+        "CVE-2026-127176",
+        "CVE-2026-131585",
+        "CVE-2026-138178",
+        "CVE-2026-138179"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no IBM社는 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no IBM AIX, VIOS에서 발생하는 Command Injection 취약점(CVE-2026-118955) [1][2] \no IBM AIX, VIOS에서 발생하는 Heap-based Buffer Overflow 취약점(CVE-2026-119106) [1][3] \no IBM AIX, VIOS에서 발생하는 OS Command Injection 취약점(CVE-2026-121834) [1][4] \no IBM AIX, VIOS에서 발생하는 Command Injection 취약점(CVE-2026-121835) [1][5] \no IBM AIX, VIOS에서 발생하는 Authentication Bypass Using an Alternate Path or Channel 취약점(CVE-2026-126923) [1][6] \no IBM AIX, VIOS에서 발생하는 Incorrect Authorization 취약점(CVE-2026-126924) [1][7] \no IBM AIX, VIOS에서 발생하는 Race Condition 취약점(CVE-2026-126931) [1][8] \no IBM VIOS에서 발생하는 Uncontrolled Search Path Element 취약점(CVE-2026-127176) [1][9] \no IBM AIX, VIOS에서 발생하는 Improper Validation o"
+    },
+    {
+      "title": "Django 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=73299",
+      "pubDate": "2026-12-04",
+      "nttId": "73299",
+      "cveIds": [
+        "CVE-2026-15307",
+        "CVE-2026-124827",
+        "CVE-2026-132092"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no Django 재단은 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1][2] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no Django에서 발생하는 External Control of File Name or Path 취약점(CVE-2026-15307) [1][3] \no Django에서 발생하는 External Control of File Name or Path 취약점(CVE-2026-124827) [2][4] \no Django에서 발생하는 SQL Injection 취약점(CVE-2026-132092) [2][5]"
+    },
+    {
+      "title": "Spring 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=73298",
+      "pubDate": "2026-12-04",
+      "nttId": "73298",
+      "cveIds": [],
+      "summary": "class=\"content_html\"> □ 개요 \no VMware社는 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1][2][3] <span style=\"box-sizing: inherit; letter-spacing: -0.025em; -webkit-tap-highlight-color: transparent; margin: 0px; padding: 0px; --bg-error: #c83232; --bg-danger: #c83232; --bg-success: #18864b; --bg-warning: #9c730d; --bc-error: #c83232; --bc-danger: #c83232; --bc-success: #18864b; --bc-warning: #9c730d; --fc-light: #636b74; --fc-medium: #3b4045; --fc-dark: #0c0d0e; --fc-error: #c83232; --fc-danger: #c83232; --fc-success: #18864b; --fc-warning: #9c730d; --white: #fff; --black-050: #fff; --black-100: #f9fafa; --black-150: #f1f2f3; --black-200: #e3e6e8; --black-225: #d6d9dc; --black-250: #c8ccd0; --black-300: #babfc5; --black-350: #a7adb4; --black-400: #636b74; --black-500: #3b4045; --black-600: #0c0d0e; --bla"
+    },
+    {
+      "title": "OpenSSL 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=72340",
+      "pubDate": "2026-12-02",
+      "nttId": "72340",
+      "cveIds": [
+        "CVE-2026-84786",
+        "CVE-2026-88823",
+        "CVE-2026-95691",
+        "CVE-2026-95692",
+        "CVE-2026-107493",
+        "CVE-2026-107494",
+        "CVE-2026-107496",
+        "CVE-2026-120667",
+        "CVE-2026-121482",
+        "CVE-2026-123780",
+        "CVE-2026-124709"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no OpenSSL 재단은 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1]~[4] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no OpenSSL에서 발생하는 NULL Pointer Dereference 취약점(CVE-2026-84786) [1][5] \no OpenSSL에서 발생하는 Missing Cryptographic Step 취약점(CVE-2026-88823) [2][6] \no OpenSSL에서 발생하는 Use After Free 취약점(CVE-2026-95691) [2][7] \no OpenSSL에서 발생하는 Out-of-bounds Read 취약점(CVE-2026-95692) [2][8] \no OpenSSL에서 발생하는 Use After Free 취약점(CVE-2026-107493) [3][9] \no OpenSSL에서 발생하는 Allocation of Resources Without Limits or Throttling 취약점(CVE-2026-107494) [1][10] \no OpenSSL에서 발생하는 Infinite Loop 취약점(CVE-2026-107496) [2][11] \no OpenSSL에서 발생하는 Out-of-bounds Write 취약점(CVE-2026-120667) [4][12] \no OpenSSL에서 발생하는 Uncontrolled Resource Consumption 취약점(CVE-2026-121482) [1][13] \no OpenSSL에서 발생하는 Alloc"
+    },
+    {
+      "title": "HPE 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=72339",
+      "pubDate": "2026-12-02",
+      "nttId": "72339",
+      "cveIds": [
+        "CVE-2026-137285",
+        "CVE-2026-137286",
+        "CVE-2026-137287",
+        "CVE-2026-137288",
+        "CVE-2026-137289",
+        "CVE-2026-137290",
+        "CVE-2026-137291",
+        "CVE-2026-137292",
+        "CVE-2026-137293",
+        "CVE-2026-137294",
+        "CVE-2026-137295",
+        "CVE-2026-137296"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no HPE社는 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no HPE Networking Central On-Premises(COP)에서 발생하는 Use of Hard-coded Credentials 취약점(CVE-2026-137285) [1][2] \no HPE Networking Central On-Premises(COP)에서 발생하는 Use of Hard-coded Credentials 취약점(CVE-2026-137286) [1][3] \no HPE Networking Central On-Premises(COP)에서 발생하는 Incorrect Authorization 취약점(CVE-2026-137287) [1][4] \no HPE Networking Central On-Premises(COP)에서 발생하는 Command Injection 취약점(CVE-2026-137288) [1][5] \no HPE Networking Central On-Premises(COP)에서 발생하는 Deserialization of Untrusted Data 취약점(CVE-2026-137289) [1][6] \no HPE Networking Central On-Premises(COP)에서 발생하는 SSRF 취약점(CVE-2026-137290) [1][7] \no HPE Networking Central On-Premises(COP)에서 발생하는 Authentica"
+    },
+    {
+      "title": "Linux 제품 보안 업데이트 권고",
+      "link": "https://www.boho.or.kr/kr/bbs/view.do?searchCnd=&bbsId=B0000133&searchWrd=&menuNo=205020&pageIndex=1&categoryCode=&nttId=72338",
+      "pubDate": "2026-12-02",
+      "nttId": "72338",
+      "cveIds": [
+        "CVE-2025-68809",
+        "CVE-2026-53360",
+        "CVE-2026-68457",
+        "CVE-2026-74580",
+        "CVE-2026-89633",
+        "CVE-2026-98171",
+        "CVE-2026-98232",
+        "CVE-2026-99083",
+        "CVE-2026-99388",
+        "CVE-2026-99389",
+        "CVE-2026-99889",
+        "CVE-2026-99999",
+        "CVE-2026-100100",
+        "CVE-2026-139120",
+        "CVE-2026-139181",
+        "CVE-2026-139281"
+      ],
+      "summary": "class=\"content_html\"> \n□ 개요 \no 리눅스 재단은 자사 제품에서 발생하는 취약점을 해결한 보안 업데이트 발표 [1]~[16] \no 영향을 받는 버전을 사용 중인 사용자는 해결 방안에 따라 최신 버전으로 업데이트 권고 \n□ 설명 \no Linux 커널에서 발생하는 Race Condition within a Thread 취약점(CVE-2025-68809) [1][17] \no Linux 커널에서 발생하는 Out-of-bounds Read 취약점(CVE-2026-53360) [2][18] \no Linux 커널에서 발생하는 Improper Handling of Insufficient Privileges 취약점(CVE-2026-68457) [3][19] \no Linux 커널에서 발생하는 Expired Pointer Dereference 취약점(CVE-2026-74580) [4][20] \no Linux 커널에서 발생하는 Out-of-bounds Read 취약점(CVE-2026-89633) [5][21] \no Linux 커널에서 발생하는 Expired Pointer Dereference 취약점(CVE-2026-98171) [6][22] \no Linux 커널에서 발생하는 Out-of-bounds Write 취약점(CVE-2026-98232) [7][23] \no Linux 커널에서 발생하는 Out-of-bounds Write 취약점(CVE-2026-99083) [8][24] \no Linux 커널에서 발생하는 Out-of-bounds Write 취약점(CVE-2026-99388) [9][25] \no Linux"
     }
   ]
 }
