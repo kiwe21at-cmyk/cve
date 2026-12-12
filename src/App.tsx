@@ -18,7 +18,8 @@ import {
   Radio,
   Loader2,
   Tags,
-  Check
+  Check,
+  Star
 } from 'lucide-react';
 import {
   type Feed,
@@ -28,6 +29,15 @@ import {
   matchesWatchlist,
   productLabel
 } from './services/cveService';
+import {
+  type SavedItem,
+  RETENTION_DAYS,
+  SAVED_KEY,
+  createSaved,
+  daysLeft,
+  isExpired,
+  loadSaved
+} from './services/savedItems';
 
 const PRESETS = [
   { title: '운영체제 (OS)', tags: ['Linux', 'Windows', 'macOS', 'Android', 'iOS', 'Red Hat', 'Ubuntu', 'Debian'] },
@@ -76,6 +86,38 @@ export default function App() {
     }
   }, [watchlist]);
 
+  // 관심 항목
+  const [view, setView] = useState<'FEED' | 'SAVED'>('FEED');
+  const [saved, setSaved] = useState<SavedItem[]>(loadSaved);
+  const [saveError, setSaveError] = useState(false);
+
+  const activeSaved = useMemo(() => saved.filter((s) => !isExpired(s, now)), [saved, now]);
+  const savedById = useMemo(() => new Map(activeSaved.map((s) => [s.item.id, s])), [activeSaved]);
+
+  const persistSaved = (next: SavedItem[]) => {
+    setSaved(next);
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(next));
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+    }
+  };
+
+  const toggleSaved = (item: Vulnerability) => {
+    persistSaved(
+      savedById.has(item.id)
+        ? activeSaved.filter((s) => s.item.id !== item.id)
+        : [createSaved(item), ...activeSaved]
+    );
+  };
+
+  const switchView = (next: 'FEED' | 'SAVED') => {
+    setView(next);
+    setSearchQuery('');
+    setVisibleCount(PAGE_SIZE);
+  };
+
   const loadData = useCallback(async () => {
     setIsRefreshing(true);
     try {
@@ -104,6 +146,12 @@ export default function App() {
     [feed, watchlist]
   );
 
+  const matchesQuery = (v: Vulnerability, query: string) =>
+    !query ||
+    [v.id, v.title, ...(v.relatedCves ?? []), ...v.products.map(productLabel)].some((t) =>
+      t.toLowerCase().includes(query)
+    );
+
   const filteredVulns = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return tagFilteredVulns.filter((v) => {
@@ -112,12 +160,16 @@ export default function App() {
       if (selectedFilter === 'MEDIUM' && v.severity !== 'MEDIUM') return false;
       if (selectedFilter === 'EXPLOITED' && !v.kev) return false;
       if (selectedFilter === 'KISA' && v.kind !== 'kisa') return false;
-      if (!query) return true;
-      return [v.id, v.title, ...(v.relatedCves ?? []), ...v.products.map(productLabel)].some((t) =>
-        t.toLowerCase().includes(query)
-      );
+      return matchesQuery(v, query);
     });
   }, [tagFilteredVulns, selectedFilter, searchQuery]);
+
+  // 관심 항목은 최신 수집분이 있으면 그 내용을, 없으면 저장해 둔 내용을 보여준다
+  const feedById = new Map((feed?.items ?? []).map((v) => [v.id, v]));
+  const savedVulns = activeSaved
+    .map((s) => feedById.get(s.item.id) ?? s.item)
+    .filter((v) => matchesQuery(v, searchQuery.trim().toLowerCase()));
+  const listVulns = view === 'SAVED' ? savedVulns : filteredVulns;
 
   const stats = useMemo(() => {
     const count = (fn: (v: Vulnerability) => boolean) => tagFilteredVulns.filter(fn).length;
@@ -183,6 +235,24 @@ export default function App() {
     );
   };
 
+  const renderStar = (v: Vulnerability) => {
+    const isSaved = savedById.has(v.id);
+    return (
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleSaved(v);
+        }}
+        aria-label={isSaved ? '관심 항목 해제' : '관심 항목 등록'}
+        aria-pressed={isSaved}
+        title={isSaved ? '관심 항목 해제' : '관심 항목 등록'}
+        className="p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+      >
+        <Star className={`w-4 h-4 ${isSaved ? 'fill-amber-400 text-amber-400' : 'text-slate-500'}`} />
+      </button>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col max-w-md mx-auto relative shadow-2xl pb-8 font-sans select-none">
       {/* Top Header */}
@@ -241,6 +311,36 @@ export default function App() {
           </span>
         </div>
 
+        {/* Menu */}
+        <nav className="mt-2 grid grid-cols-2 gap-1.5">
+          {(
+            [
+              ['FEED', '취약점 목록'],
+              ['SAVED', `관심 항목 ${activeSaved.length}`]
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => switchView(key)}
+              aria-current={view === key ? 'page' : undefined}
+              className={`py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                view === key
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+              }`}
+            >
+              {key === 'SAVED' && <Star className="w-3.5 h-3.5" />}
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {saveError && (
+          <div className="mt-2 text-xs px-2.5 py-1.5 bg-amber-950/60 border border-amber-500/40 text-amber-200 rounded-lg">
+            브라우저 저장에 실패해 관심 항목이 유지되지 않습니다.
+          </div>
+        )}
+
         {warnings.map((w) => (
           <div key={w} className="mt-2 text-xs px-2.5 py-1.5 bg-amber-950/60 border border-amber-500/40 text-amber-200 rounded-lg">
             {w}
@@ -250,6 +350,8 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 px-4 pt-3 space-y-4">
+        {view === 'FEED' && (
+        <>
         {/* Tag Filter Settings Button */}
         <button
           onClick={() => setIsTagModalOpen(true)}
@@ -312,6 +414,9 @@ export default function App() {
           </div>
         </div>
 
+        </>
+        )}
+
         {/* Search Bar */}
         <div className="space-y-1.5">
           <div className="relative">
@@ -333,7 +438,7 @@ export default function App() {
             )}
           </div>
 
-          {/^CVE-\d{4}-\d{4,}$/i.test(searchQuery.trim()) && filteredVulns.length === 0 && (
+          {/^CVE-\d{4}-\d{4,}$/i.test(searchQuery.trim()) && listVulns.length === 0 && (
             <a
               href={`https://nvd.nist.gov/vuln/detail/${searchQuery.trim().toUpperCase()}`}
               target="_blank"
@@ -347,6 +452,7 @@ export default function App() {
         </div>
 
         {/* Filter Chip Carousel */}
+        {view === 'FEED' && (
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           <button
             onClick={() => setSelectedFilter('ALL')}
@@ -412,10 +518,15 @@ export default function App() {
             </span>
           </button>
         </div>
+        )}
 
         {/* List Header */}
         <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-          <span>우선순위순 {filteredVulns.length}건</span>
+          <span>
+            {view === 'SAVED'
+              ? `관심 항목 ${listVulns.length}건 · 등록 후 ${RETENTION_DAYS}일 보관`
+              : `우선순위순 ${listVulns.length}건`}
+          </span>
           <span className="flex items-center gap-1 text-[11px] text-slate-400">
             카드 터치 시 상세 가이드
           </span>
@@ -423,12 +534,22 @@ export default function App() {
 
         {/* Vulnerability List Cards */}
         <div className="space-y-3">
-          {!feed && !loadError ? (
+          {view === 'FEED' && !feed && !loadError ? (
             <div className="p-12 text-center bg-slate-900/60 rounded-2xl border border-slate-800 space-y-3">
               <Loader2 className="w-8 h-8 text-indigo-400 animate-spin mx-auto" />
               <p className="text-sm font-semibold text-slate-200">취약점 목록을 불러오는 중입니다...</p>
             </div>
-          ) : filteredVulns.length === 0 ? (
+          ) : view === 'SAVED' && listVulns.length === 0 ? (
+            <div className="p-8 text-center bg-slate-900/60 rounded-2xl border border-slate-800 space-y-3">
+              <Star className="w-10 h-10 text-slate-500 mx-auto" />
+              <p className="text-sm font-semibold text-slate-300">
+                {activeSaved.length ? '검색 결과가 없습니다.' : '등록한 관심 항목이 없습니다.'}
+              </p>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                목록의 별 버튼으로 등록하면 {RETENTION_DAYS}일 동안 이 브라우저에 보관합니다.
+              </p>
+            </div>
+          ) : listVulns.length === 0 ? (
             <div className="p-8 text-center bg-slate-900/60 rounded-2xl border border-slate-800 space-y-3">
               <ShieldCheck className="w-10 h-10 text-slate-500 mx-auto" />
               <p className="text-sm font-semibold text-slate-300">조건에 맞는 항목이 없습니다.</p>
@@ -445,7 +566,7 @@ export default function App() {
               )}
             </div>
           ) : (
-            filteredVulns.slice(0, visibleCount).map((vuln) => (
+            listVulns.slice(0, visibleCount).map((vuln) => (
               <div
                 key={vuln.id}
                 onClick={() => setSelectedVuln(vuln)}
@@ -463,7 +584,10 @@ export default function App() {
                       </span>
                     )}
                   </div>
-                  {getSeverityBadge(vuln.severity, vuln.cvss)}
+                  <div className="flex items-center gap-1.5">
+                    {getSeverityBadge(vuln.severity, vuln.cvss)}
+                    {renderStar(vuln)}
+                  </div>
                 </div>
 
                 {/* Title */}
@@ -502,22 +626,27 @@ export default function App() {
 
                 <div className="flex items-center justify-between pt-1 border-t border-slate-800 text-[11px] text-indigo-400 font-medium">
                   <span>상세 보기</span>
+                  {view === 'SAVED' && savedById.has(vuln.id) && (
+                    <span className="ml-auto mr-2 text-slate-400">
+                      {daysLeft(savedById.get(vuln.id)!, now)}일 남음
+                    </span>
+                  )}
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                 </div>
               </div>
             ))
           )}
-          {filteredVulns.length > visibleCount && (
+          {listVulns.length > visibleCount && (
             <button
               onClick={() => setVisibleCount(visibleCount + PAGE_SIZE)}
               className="w-full py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-indigo-400 text-xs font-semibold"
             >
-              더 보기 ({filteredVulns.length - visibleCount}건 남음)
+              더 보기 ({listVulns.length - visibleCount}건 남음)
             </button>
           )}
         </div>
 
-        {feed?.stats.published !== undefined && (
+        {view === 'FEED' && feed?.stats.published !== undefined && (
           <p className="text-[10px] text-slate-500 leading-relaxed text-center">
             CVE 최근 {feed.windowDays}일 게시 {feed.stats.published}건 중 CVSS 4.0 미만 {feed.stats.excludedLowRisk}건 제외. 점수 미정과 악용
             확인 항목은 포함합니다.
@@ -640,12 +769,15 @@ export default function App() {
                   {selectedVuln.title}
                 </h2>
               </div>
+              <div className="flex items-center gap-1">
+              {renderStar(selectedVuln)}
               <button
                 onClick={() => setSelectedVuln(null)}
                 className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
+              </div>
             </div>
 
             {/* Modal Scrollable Body */}
