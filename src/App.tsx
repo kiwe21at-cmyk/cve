@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -21,215 +21,134 @@ import {
   Check
 } from 'lucide-react';
 import {
+  type Feed,
   type Vulnerability,
-  fetchLiveVulnerabilities,
-  searchCveById
+  fetchFeed,
+  formatKst,
+  matchesWatchlist,
+  productLabel
 } from './services/cveService';
 
-const OS_TAGS = ['Linux', 'Windows', 'macOS', 'Android', 'iOS', 'Red Hat', 'Ubuntu', 'Debian'];
-const SOFTWARE_TAGS = [
-  'WordPress',
-  'Apache',
-  'Nginx',
-  'Chrome',
-  'Microsoft',
-  'Oracle',
-  'Cisco',
-  'GitHub',
-  'Google',
-  'Apple',
-  'Docker',
-  'MySQL',
-  'PHP',
-  'Node.js'
+const PRESETS = [
+  { title: '운영체제 (OS)', tags: ['Linux', 'Windows', 'macOS', 'Android', 'iOS', 'Red Hat', 'Ubuntu', 'Debian'] },
+  {
+    title: '소프트웨어 / 벤더',
+    tags: ['WordPress', 'Apache', 'Nginx', 'Chrome', 'Microsoft', 'Oracle', 'Cisco', 'GitHub', 'Google', 'Apple', 'Docker', 'MySQL']
+  },
+  {
+    title: '개발 언어 / 프레임워크',
+    tags: ['Java', 'PHP', 'JavaScript', 'TypeScript', 'Python', 'Ruby', 'Go', 'C++', 'Vue', 'React', 'Spring Boot', 'Spring Framework', 'Node.js', 'Vite']
+  }
 ];
-const LANGUAGE_TAGS = [
-  'Java',
-  'PHP',
-  'JavaScript',
-  'TypeScript',
-  'Python',
-  'Ruby',
-  'Go',
-  'C++',
-  'Vue',
-  'React',
-  'Spring Boot',
-  'Spring Framework'
-];
-const ALL_DEFAULT_TAGS = [...OS_TAGS, ...SOFTWARE_TAGS, ...LANGUAGE_TAGS];
+const PRESET_TAGS = PRESETS.flatMap((p) => p.tags);
+const WATCHLIST_KEY = 'secvigil_watchlist';
+const PAGE_SIZE = 50;
 
 export default function App() {
-  const [vulns, setVulns] = useState<Vulnerability[]>([]);
-  const [isLoadingInitial, setIsLoadingInitial] = useState(true);
+  const [feed, setFeed] = useState<Feed | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'EXPLOITED' | 'KISA'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVuln, setSelectedVuln] = useState<Vulnerability | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [isTagModalOpen, setIsTagModalOpen] = useState(false);
+  const [newKeyword, setNewKeyword] = useState('');
 
-  // 태그 설정 모달 및 선택된 태그 상태
-  const [selectedTags, setSelectedTags] = useState<string[]>(() => {
+  // 관심 제품 (비어 있으면 전체 표시)
+  const [watchlist, setWatchlist] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('secvigil_selected_tags');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
+      const saved = JSON.parse(localStorage.getItem(WATCHLIST_KEY) ?? '[]');
+      if (Array.isArray(saved)) return saved.filter((t) => typeof t === 'string');
     } catch {
       // ignore
     }
-    return ALL_DEFAULT_TAGS;
+    return [];
   });
-  const [isTagModalOpen, setIsTagModalOpen] = useState(false);
 
-  // 실시간 API 연동 상태
-  const [isLive, setIsLive] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState('초기화 중...');
-  const [apiStatusText, setApiStatusText] = useState('VulnCheck API 연결 중...');
-  const [isSearchingApi, setIsSearchingApi] = useState(false);
-  const [searchNotice, setSearchNotice] = useState<string | null>(null);
-
-  // 동적 벤더 추출
-  const dynamicVendors = useMemo(() => {
-    const set = new Set<string>();
-    vulns.forEach((v) => {
-      if (v.vendor && !ALL_DEFAULT_TAGS.includes(v.vendor)) {
-        set.add(v.vendor);
-      }
-    });
-    return Array.from(set).slice(0, 15);
-  }, [vulns]);
-
-  // 초기 로드 및 5분 주기 백그라운드 자동 갱신
   useEffect(() => {
-    let isMounted = true;
+    try {
+      localStorage.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
+    } catch {
+      // ignore
+    }
+  }, [watchlist]);
 
-    const loadData = async (force = false) => {
-      setIsRefreshing(true);
-      const res = await fetchLiveVulnerabilities(force);
-      if (!isMounted) return;
-
-      setVulns(res.vulnerabilities);
-      setIsLive(res.isLive);
-      setLastUpdated(res.lastUpdated);
-      setIsRefreshing(false);
-      setIsLoadingInitial(false);
-
-      if (res.sourceType === 'API') {
-        setApiStatusText('VulnCheck · KISA 보호나라 최근 7일 피드 연동');
-      } else if (res.sourceType === 'CACHE') {
-        setApiStatusText('최근 7일 피드 (캐시 보호 모드)');
-      } else {
-        setApiStatusText('API 연결 대기 중 (API Key 확인)');
-      }
-    };
-
-    loadData(false);
-
-    // 5분마다 실시간 갱신
-    const timer = setInterval(() => {
-      loadData(false);
-    }, 5 * 60 * 1000);
-
-    return () => {
-      isMounted = false;
-      clearInterval(timer);
-    };
+  const loadData = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      setFeed(await fetchFeed());
+      setLoadError(false);
+    } catch (err) {
+      console.warn('Failed to fetch cves.json:', err);
+      setLoadError(true);
+    }
+    setNow(Date.now());
+    setIsRefreshing(false);
   }, []);
 
-  const handleRefresh = async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    setApiStatusText('최근 7일 데이터 실시간 갱신 중...');
-    const res = await fetchLiveVulnerabilities(true);
-    setVulns(res.vulnerabilities);
-    setIsLive(res.isLive);
-    setLastUpdated(res.lastUpdated);
-    setIsRefreshing(false);
+  // 초기 로드 및 5분 주기 확인
+  useEffect(() => {
+    const first = setTimeout(loadData, 0);
+    const timer = setInterval(loadData, 5 * 60 * 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [loadData]);
 
-    if (res.sourceType === 'API') {
-      setApiStatusText('VulnCheck · KISA 최근 7일 갱신 완료');
-    } else if (res.sourceType === 'CACHE') {
-      setApiStatusText('최근 7일 피드 유지 (속도제한 보호)');
-    } else {
-      setApiStatusText('API 일시 지연 또는 Key 확인 필요');
-    }
-  };
-
-  const handleDirectSearch = async () => {
-    const q = searchQuery.trim();
-    if (!q) return;
-
-    setIsSearchingApi(true);
-    setSearchNotice(`VulnCheck 데이터베이스에서 "${q}" 검색 중...`);
-    const found = await searchCveById(q);
-    setIsSearchingApi(false);
-
-    if (found) {
-      setVulns((prev) => {
-        if (prev.some((v) => v.cveId === found.cveId)) return prev;
-        return [found, ...prev];
-      });
-      setSelectedVuln(found);
-      setSearchNotice(`${found.cveId} 조회 성공`);
-    } else {
-      setSearchNotice(`"${q}"에 해당하는 CVE를 VulnCheck에서 찾지 못했습니다.`);
-    }
-
-    setTimeout(() => {
-      setSearchNotice(null);
-    }, 3500);
-  };
-
-  const tagFilteredVulns = useMemo(() => {
-    return vulns.filter((v) => {
-      // KISA 보안공지는 태그와 무관하게 항상 표시
-      if (v.source !== 'KISA' && selectedTags.length > 0) {
-        const matchesTag = selectedTags.some((tag) => {
-          const tLower = tag.toLowerCase();
-          const vendorMatch = v.vendor.toLowerCase().includes(tLower);
-          const affectedMatch = v.affected.some((a) => a.toLowerCase().includes(tLower));
-          const titleMatch = v.title.toLowerCase().includes(tLower);
-          const descMatch = v.description.toLowerCase().includes(tLower);
-          return vendorMatch || affectedMatch || titleMatch || descMatch;
-        });
-        if (!matchesTag) return false;
-      }
-      return true;
-    });
-  }, [vulns, selectedTags]);
+  const tagFilteredVulns = useMemo(
+    () => (feed?.items ?? []).filter((v) => matchesWatchlist(v, watchlist)),
+    [feed, watchlist]
+  );
 
   const filteredVulns = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
     return tagFilteredVulns.filter((v) => {
       if (selectedFilter === 'CRITICAL' && v.severity !== 'CRITICAL') return false;
       if (selectedFilter === 'HIGH' && v.severity !== 'HIGH') return false;
-      if (selectedFilter === 'EXPLOITED' && !v.exploitedInWild) return false;
-      if (selectedFilter === 'KISA' && v.source !== 'KISA') return false;
-
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesCve = v.cveId.toLowerCase().includes(query);
-        const matchesTitle = v.title.toLowerCase().includes(query);
-        const matchesVendor = v.vendor.toLowerCase().includes(query);
-        const matchesAffected = v.affected.some((a) => a.toLowerCase().includes(query));
-        return matchesCve || matchesTitle || matchesVendor || matchesAffected;
-      }
-      return true;
+      if (selectedFilter === 'EXPLOITED' && !v.kev) return false;
+      if (selectedFilter === 'KISA' && v.kind !== 'kisa') return false;
+      if (!query) return true;
+      return [v.id, v.title, ...(v.relatedCves ?? []), ...v.products.map(productLabel)].some((t) =>
+        t.toLowerCase().includes(query)
+      );
     });
   }, [tagFilteredVulns, selectedFilter, searchQuery]);
 
   const stats = useMemo(() => {
-    const total = tagFilteredVulns.length;
-    const critical = tagFilteredVulns.filter((v) => v.severity === 'CRITICAL').length;
-    const high = tagFilteredVulns.filter((v) => v.severity === 'HIGH').length;
-    const exploited = tagFilteredVulns.filter((v) => v.exploitedInWild).length;
-    const kisa = tagFilteredVulns.filter((v) => v.source === 'KISA').length;
-    return { total, critical, high, exploited, kisa };
+    const count = (fn: (v: Vulnerability) => boolean) => tagFilteredVulns.filter(fn).length;
+    return {
+      total: tagFilteredVulns.length,
+      critical: count((v) => v.severity === 'CRITICAL'),
+      high: count((v) => v.severity === 'HIGH'),
+      exploited: count((v) => Boolean(v.kev)),
+      kisa: count((v) => v.kind === 'kisa')
+    };
   }, [tagFilteredVulns]);
 
+  const toggleTag = (tag: string) =>
+    setWatchlist((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+
+  const addKeyword = () => {
+    const word = newKeyword.trim();
+    if (word.length > 1 && !watchlist.some((t) => t.toLowerCase() === word.toLowerCase())) {
+      setWatchlist([...watchlist, word]);
+    }
+    setNewKeyword('');
+  };
+
+  const solutionOf = (v: Vulnerability) => {
+    if (v.kev?.action) return v.kev.action;
+    if (v.kind === 'kisa') return 'KISA 보호나라 보안공지 원문의 영향 받는 제품과 해결 방안을 확인하십시오.';
+    return '제조사 보안 권고문에서 패치 제공 여부와 완화 방법을 확인하십시오.';
+  };
+
   const handleShare = (v: Vulnerability) => {
-    const text = `[보안 취약점 긴급공지]\n${v.cveId} (${v.severity} / CVSS ${v.cvss})\n${v.title}\n조치: ${v.solution}`;
+    const score = v.cvss === null ? '점수 미정' : `${v.severity} / CVSS ${v.cvss}`;
+    const text = `[보안 취약점 알림]\n${v.id} (${score}${v.kev ? ' / 악용 확인' : ''})\n${v.title}\n조치: ${solutionOf(v)}\n${v.references[0] ?? ''}`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text);
       setCopied(true);
@@ -237,35 +156,30 @@ export default function App() {
     }
   };
 
-  const getSeverityBadge = (severity: Vulnerability['severity'], cvss: number) => {
-    switch (severity) {
-      case 'CRITICAL':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
-            <Flame className="w-3 h-3 text-rose-400" />
-            CRITICAL {cvss}
-          </span>
-        );
-      case 'HIGH':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
-            <AlertTriangle className="w-3 h-3 text-amber-400" />
-            HIGH {cvss}
-          </span>
-        );
-      case 'MEDIUM':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30">
-            MEDIUM {cvss}
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-500/15 text-slate-400 border border-slate-500/30">
-            LOW {cvss}
-          </span>
-        );
-    }
+  const isStale = feed !== null && now - Date.parse(feed.generatedAt) > 24 * 60 * 60 * 1000;
+  const warnings = [
+    loadError && '데이터를 불러오지 못했습니다.',
+    isStale && '데이터가 24시간 이상 갱신되지 않았습니다.',
+    feed?.status.kev === false && '악용 목록(CISA KEV) 대조에 실패해 악용 표시가 빠져 있습니다.',
+    feed?.status.kisa === false && 'KISA 보안공지를 가져오지 못했습니다.',
+    feed?.status.epss === false && 'EPSS 점수를 가져오지 못했습니다.'
+  ].filter((w): w is string => Boolean(w));
+
+  const getSeverityBadge = (severity: Vulnerability['severity'], cvss: number | null) => {
+    const style = {
+      CRITICAL: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+      HIGH: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+      MEDIUM: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+      LOW: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+      UNKNOWN: 'bg-slate-500/15 text-slate-300 border-slate-500/30'
+    }[severity];
+    return (
+      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${style}`}>
+        {severity === 'CRITICAL' && <Flame className="w-3 h-3" />}
+        {severity === 'HIGH' && <AlertTriangle className="w-3 h-3" />}
+        {cvss === null ? '점수 미정' : `${severity} ${cvss}`}
+      </span>
+    );
   };
 
   return (
@@ -284,52 +198,53 @@ export default function App() {
                   MOBILE
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 leading-none mt-0.5">최근 7일 실시간 보안 취약점 레이더</p>
+              <p className="text-[11px] text-slate-400 leading-none mt-0.5">지금 조치할 보안 취약점</p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
             <button
-              onClick={handleRefresh}
+              onClick={loadData}
               disabled={isRefreshing}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all active:scale-95 disabled:opacity-60"
               aria-label="새로고침"
-              title="실시간 API 새로고침"
+              title="새로고침"
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`} />
             </button>
             <button
               onClick={() => setIsTagModalOpen(true)}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all active:scale-95 relative group"
-              aria-label="필터 설정"
-              title="OS 및 소프트웨어 태그 필터 설정"
+              aria-label="관심 제품 설정"
+              title="관심 제품 설정"
             >
               <Filter className="w-4 h-4 text-slate-300 group-hover:text-indigo-400 transition-colors" />
-              {selectedTags.length > 0 && (
+              {watchlist.length > 0 && (
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
               )}
             </button>
           </div>
         </div>
 
-        {/* Live Status Banner */}
+        {/* Status Banner */}
         <div className="mt-3 flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-1.5 border border-slate-700/60 text-[11px]">
           <span className="flex items-center gap-1.5 font-medium">
-            <Radio className={`w-3.5 h-3.5 ${isLive ? 'text-emerald-400 animate-pulse' : 'text-amber-400'}`} />
-            <span className={isLive ? 'text-emerald-400' : 'text-amber-300'}>{apiStatusText}</span>
+            <Radio className={`w-3.5 h-3.5 ${warnings.length ? 'text-amber-400' : 'text-emerald-400'}`} />
+            <span className={warnings.length ? 'text-amber-300' : 'text-emerald-400'}>
+              {feed ? `CVE 최근 ${feed.windowDays}일 · KEV/KISA 7일` : '불러오는 중'}
+            </span>
           </span>
           <span className="text-slate-400 text-[10px] flex items-center gap-1">
             <Clock className="w-2.5 h-2.5" />
-            {lastUpdated}
+            {feed ? `${formatKst(feed.generatedAt, true)} 수집` : '-'}
           </span>
         </div>
 
-        {/* Search Notice Bar */}
-        {searchNotice && (
-          <div className="mt-2 text-center text-xs px-2.5 py-1 bg-indigo-950/80 border border-indigo-500/40 text-indigo-300 rounded-lg animate-fade-in">
-            {searchNotice}
+        {warnings.map((w) => (
+          <div key={w} className="mt-2 text-xs px-2.5 py-1.5 bg-amber-950/60 border border-amber-500/40 text-amber-200 rounded-lg">
+            {w}
           </div>
-        )}
+        ))}
       </header>
 
       {/* Main Content Area */}
@@ -341,10 +256,10 @@ export default function App() {
         >
           <span className="flex items-center gap-2">
             <Tags className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
-            <span>OS 및 소프트웨어 태그 설정</span>
+            <span>관심 제품 설정</span>
           </span>
           <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-400 text-[11px] font-bold border border-indigo-500/25">
-            {selectedTags.length}개 태그 활성
+            {watchlist.length ? `${watchlist.length}개 선택` : '전체 표시'}
           </span>
         </button>
 
@@ -402,14 +317,9 @@ export default function App() {
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="CVE 번호, 제품(WordPress, Linux, Chrome) 검색"
+              placeholder="CVE 번호, 제품명 검색"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && searchQuery.toUpperCase().startsWith('CVE-')) {
-                  handleDirectSearch();
-                }
-              }}
               className="w-full bg-slate-900 text-sm text-slate-100 placeholder-slate-400 pl-9 pr-8 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
             />
             {searchQuery && (
@@ -422,25 +332,16 @@ export default function App() {
             )}
           </div>
 
-          {/* CVE 직접 검색 지원 버튼 */}
-          {searchQuery.toUpperCase().startsWith('CVE-') && (
-            <button
-              onClick={handleDirectSearch}
-              disabled={isSearchingApi}
-              className="w-full py-1.5 px-3 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/60 border border-indigo-500/40 text-indigo-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+          {/^CVE-\d{4}-\d{4,}$/i.test(searchQuery.trim()) && filteredVulns.length === 0 && (
+            <a
+              href={`https://nvd.nist.gov/vuln/detail/${searchQuery.trim().toUpperCase()}`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full py-1.5 px-3 rounded-xl bg-indigo-950/60 border border-indigo-500/40 text-indigo-300 text-xs font-semibold flex items-center justify-center gap-1.5"
             >
-              {isSearchingApi ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-                  <span>VulnCheck 데이터베이스 검색 중...</span>
-                </>
-              ) : (
-                <>
-                  <Search className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>VulnCheck에서 <strong>{searchQuery.trim().toUpperCase()}</strong> 직접 검색</span>
-                </>
-              )}
-            </button>
+              <ExternalLink className="w-3.5 h-3.5" />
+              수집 목록에 없음 · NVD에서 확인
+            </a>
           )}
         </div>
 
@@ -503,7 +404,7 @@ export default function App() {
 
         {/* List Header */}
         <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-          <span>선택된 태그 필터 결과 ({filteredVulns.length}건)</span>
+          <span>우선순위순 {filteredVulns.length}건</span>
           <span className="flex items-center gap-1 text-[11px] text-slate-400">
             카드 터치 시 상세 가이드
           </span>
@@ -511,30 +412,29 @@ export default function App() {
 
         {/* Vulnerability List Cards */}
         <div className="space-y-3">
-          {isLoadingInitial && vulns.length === 0 ? (
+          {!feed && !loadError ? (
             <div className="p-12 text-center bg-slate-900/60 rounded-2xl border border-slate-800 space-y-3">
               <Loader2 className="w-8 h-8 text-indigo-400 animate-spin mx-auto" />
-              <p className="text-sm font-semibold text-slate-200">실시간 보안 취약점 피드를 불러오는 중입니다...</p>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                VulnCheck Community API에서 최근 7일간의 최신 CVE 데이터를 실시간 동기화하고 있습니다.
-              </p>
+              <p className="text-sm font-semibold text-slate-200">취약점 목록을 불러오는 중입니다...</p>
             </div>
           ) : filteredVulns.length === 0 ? (
             <div className="p-8 text-center bg-slate-900/60 rounded-2xl border border-slate-800 space-y-3">
               <ShieldCheck className="w-10 h-10 text-slate-500 mx-auto" />
-              <p className="text-sm font-semibold text-slate-300">선택된 태그에 해당하는 취약점이 없습니다.</p>
+              <p className="text-sm font-semibold text-slate-300">조건에 맞는 항목이 없습니다.</p>
               <p className="text-xs text-slate-500 leading-relaxed">
-                상단의 <strong>'OS 및 소프트웨어 태그 설정'</strong> 버튼을 눌러 더 많은 태그를 선택하거나 검색어를 변경해 보세요.
+                수집 범위 안에서의 결과이며, 취약점이 없다는 뜻은 아닙니다.
               </p>
-              <button
-                onClick={() => setSelectedTags(ALL_DEFAULT_TAGS)}
-                className="mt-2 py-1.5 px-3 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 text-xs font-semibold border border-indigo-500/40 transition-all"
-              >
-                모든 기본 태그 활성화
-              </button>
+              {watchlist.length > 0 && (
+                <button
+                  onClick={() => setWatchlist([])}
+                  className="mt-2 py-1.5 px-3 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 text-xs font-semibold border border-indigo-500/40 transition-all"
+                >
+                  관심 제품 해제
+                </button>
+              )}
             </div>
           ) : (
-            filteredVulns.map((vuln) => (
+            filteredVulns.slice(0, visibleCount).map((vuln) => (
               <div
                 key={vuln.id}
                 onClick={() => setSelectedVuln(vuln)}
@@ -544,11 +444,13 @@ export default function App() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-bold text-slate-200 tracking-wide bg-slate-950 px-2.5 py-0.5 rounded border border-slate-800">
-                      {vuln.cveId}
+                      {vuln.id}
                     </span>
-                    <span className="text-[10px] text-indigo-400 font-semibold px-1.5 py-0.5 bg-indigo-500/10 rounded border border-indigo-500/20">
-                      {vuln.source}
-                    </span>
+                    {vuln.kind === 'kisa' && (
+                      <span className="text-[10px] text-indigo-400 font-semibold px-1.5 py-0.5 bg-indigo-500/10 rounded border border-indigo-500/20">
+                        KISA
+                      </span>
+                    )}
                   </div>
                   {getSeverityBadge(vuln.severity, vuln.cvss)}
                 </div>
@@ -565,33 +467,51 @@ export default function App() {
 
                 {/* Tags & Meta */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-                  {vuln.exploitedInWild && (
+                  {vuln.kev && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
                       <Flame className="w-3 h-3 text-rose-500" />
                       악용 확인
                     </span>
                   )}
-                  <span className="text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 truncate max-w-[150px]">
-                    {vuln.vendor}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                    <CheckCircle2 className="w-3 h-3" />
-                    패치 가능
-                  </span>
+                  {vuln.products[0] && (
+                    <span className="text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 truncate max-w-[180px]">
+                      {productLabel(vuln.products[0])}
+                    </span>
+                  )}
+                  {vuln.epss !== null && (
+                    <span className="text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                      EPSS {(vuln.epss * 100).toFixed(1)}%
+                    </span>
+                  )}
                   <div className="ml-auto text-[10px] text-slate-400 flex items-center gap-1">
                     <Clock className="w-3 h-3" />
-                    {vuln.publishedAt.split(' ')[0]}
+                    {formatKst(vuln.publishedAt)}
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-1 border-t border-slate-800 text-[11px] text-indigo-400 font-medium">
-                  <span>상세 분석 및 조치 가이드 보기</span>
+                  <span>상세 보기</span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                 </div>
               </div>
             ))
           )}
+          {filteredVulns.length > visibleCount && (
+            <button
+              onClick={() => setVisibleCount(visibleCount + PAGE_SIZE)}
+              className="w-full py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-indigo-400 text-xs font-semibold"
+            >
+              더 보기 ({filteredVulns.length - visibleCount}건 남음)
+            </button>
+          )}
         </div>
+
+        {feed?.stats.published !== undefined && (
+          <p className="text-[10px] text-slate-500 leading-relaxed text-center">
+            CVE 최근 {feed.windowDays}일 게시 {feed.stats.published}건 중 CVSS 7.0 미만 {feed.stats.excludedLowRisk}건 제외. 점수 미정과 악용
+            확인 항목은 포함합니다.
+          </p>
+        )}
       </main>
 
       {/* Tag Settings Modal */}
@@ -608,8 +528,8 @@ export default function App() {
                   <Tags className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">태그 설정 (OS / 소프트웨어)</h3>
-                  <p className="text-[11px] text-slate-400">관심 있는 태그만 선택하여 모니터링하세요.</p>
+                  <h3 className="text-sm font-bold text-white">관심 제품 설정</h3>
+                  <p className="text-[11px] text-slate-400">선택하지 않으면 전체를 표시합니다. KISA 공지는 항상 표시됩니다.</p>
                 </div>
               </div>
               <button
@@ -622,205 +542,62 @@ export default function App() {
 
             {/* Modal Body */}
             <div className="p-4 space-y-4 overflow-y-auto flex-1 text-xs">
-              {/* Quick Actions */}
-              <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-[11px]">
-                <span className="text-slate-400">
-                  선택된 태그: <strong className="text-indigo-400">{selectedTags.length}개</strong>
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setSelectedTags([...OS_TAGS, ...SOFTWARE_TAGS, ...LANGUAGE_TAGS, ...dynamicVendors])}
-                    className="text-indigo-400 hover:underline font-semibold"
-                  >
-                    전체 선택
-                  </button>
-                  <span className="text-slate-700">|</span>
-                  <button
-                    onClick={() => setSelectedTags([])}
-                    className="text-slate-400 hover:underline font-semibold"
-                  >
-                    전체 해제
-                  </button>
-                </div>
+              <div className="flex gap-2">
+                <input
+                  value={newKeyword}
+                  onChange={(e) => setNewKeyword(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addKeyword()}
+                  placeholder="직접 추가 (예: FortiOS, TeamCity)"
+                  className="flex-1 bg-slate-950 text-slate-100 px-3 py-2 rounded-xl border border-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+                <button onClick={addKeyword} className="px-3 rounded-xl bg-indigo-600 text-white font-bold">
+                  추가
+                </button>
               </div>
 
-              {/* OS Tags Section */}
-              <div className="space-y-2">
-                <h4 className="font-bold text-slate-300 text-xs flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                  운영체제 (OS) 태그
-                </h4>
-                <div className="grid grid-cols-2 gap-2">
-                  {OS_TAGS.map((tag) => {
-                    const isSelected = selectedTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        onClick={() => {
-                          if (isSelected) {
-                            setSelectedTags(selectedTags.filter((t) => t !== tag));
-                          } else {
-                            setSelectedTags([...selectedTags, tag]);
-                          }
-                        }}
-                        className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
-                          isSelected
-                            ? 'bg-indigo-950/50 border-indigo-500/60 text-white shadow-sm'
-                            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                        }`}
-                      >
-                        <span className="font-medium truncate">{tag}</span>
-                        <div
-                          className={`w-4 h-4 rounded flex items-center justify-center border ${
-                            isSelected
-                              ? 'bg-indigo-600 border-indigo-500 text-white'
-                              : 'bg-slate-900 border-slate-700 text-transparent'
-                          }`}
-                        >
-                          <Check className="w-3 h-3" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Software Tags Section */}
-              <div className="space-y-2 pt-2">
-                <h4 className="font-bold text-slate-300 text-xs flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  소프트웨어 / 벤더 태그
-                </h4>
-                <div className="grid grid-cols-2 gap-2">
-                  {SOFTWARE_TAGS.map((tag) => {
-                    const isSelected = selectedTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        onClick={() => {
-                          if (isSelected) {
-                            setSelectedTags(selectedTags.filter((t) => t !== tag));
-                          } else {
-                            setSelectedTags([...selectedTags, tag]);
-                          }
-                        }}
-                        className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
-                          isSelected
-                            ? 'bg-emerald-950/50 border-emerald-500/60 text-white shadow-sm'
-                            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                        }`}
-                      >
-                        <span className="font-medium truncate">{tag}</span>
-                        <div
-                          className={`w-4 h-4 rounded flex items-center justify-center border ${
-                            isSelected
-                              ? 'bg-emerald-600 border-emerald-500 text-white'
-                              : 'bg-slate-900 border-slate-700 text-transparent'
-                          }`}
-                        >
-                          <Check className="w-3 h-3" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Development Language / Framework Tags Section */}
-              <div className="space-y-2 pt-2">
-                <h4 className="font-bold text-slate-300 text-xs flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-purple-500" />
-                  개발 언어 / 프레임워크 태그
-                </h4>
-                <div className="grid grid-cols-2 gap-2">
-                  {LANGUAGE_TAGS.map((tag) => {
-                    const isSelected = selectedTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        onClick={() => {
-                          if (isSelected) {
-                            setSelectedTags(selectedTags.filter((t) => t !== tag));
-                          } else {
-                            setSelectedTags([...selectedTags, tag]);
-                          }
-                        }}
-                        className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
-                          isSelected
-                            ? 'bg-purple-950/50 border-purple-500/60 text-white shadow-sm'
-                            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                        }`}
-                      >
-                        <span className="font-medium truncate">{tag}</span>
-                        <div
-                          className={`w-4 h-4 rounded flex items-center justify-center border ${
-                            isSelected
-                              ? 'bg-purple-600 border-purple-500 text-white'
-                              : 'bg-slate-900 border-slate-700 text-transparent'
-                          }`}
-                        >
-                          <Check className="w-3 h-3" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Dynamic Vendors from current vulns */}
-              {dynamicVendors.length > 0 && (
-                <div className="space-y-2 pt-2">
-                  <h4 className="font-bold text-slate-300 text-xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-amber-500" />
-                    기타 감지된 벤더/제품 태그
-                  </h4>
-                  <div className="flex flex-wrap gap-1.5">
-                    {dynamicVendors.map((tag) => {
-                      const isSelected = selectedTags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          onClick={() => {
-                            if (isSelected) {
-                              setSelectedTags(selectedTags.filter((t) => t !== tag));
-                            } else {
-                              setSelectedTags([...selectedTags, tag]);
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-medium transition-all flex items-center gap-1.5 ${
-                            isSelected
-                              ? 'bg-amber-950/50 border-amber-500/60 text-amber-200'
-                              : 'bg-slate-950/60 border-slate-800 text-slate-400'
-                          }`}
-                        >
-                          <span>{tag}</span>
-                          {isSelected && <Check className="w-3 h-3 text-amber-400" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+              {[
+                ...PRESETS,
+                { title: '직접 추가한 항목', tags: watchlist.filter((t) => !PRESET_TAGS.includes(t)) }
+              ].map(
+                (group) =>
+                  group.tags.length > 0 && (
+                    <div key={group.title} className="space-y-2">
+                      <h4 className="font-bold text-slate-300">{group.title}</h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {group.tags.map((tag) => {
+                          const isSelected = watchlist.includes(tag);
+                          return (
+                            <button
+                              key={tag}
+                              onClick={() => toggleTag(tag)}
+                              className={`px-3 py-1.5 rounded-xl border font-medium transition-all flex items-center gap-1.5 ${
+                                isSelected
+                                  ? 'bg-indigo-950/50 border-indigo-500/60 text-white'
+                                  : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                              }`}
+                            >
+                              <span>{tag}</span>
+                              {isSelected && <Check className="w-3 h-3 text-indigo-400" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
               )}
             </div>
 
             {/* Modal Footer */}
             <div className="p-4 border-t border-slate-800 bg-slate-900/95 flex gap-2">
               <button
-                onClick={() => {
-                  try {
-                    localStorage.setItem('secvigil_selected_tags', JSON.stringify(selectedTags));
-                  } catch {
-                    // ignore
-                  }
-                  setIsTagModalOpen(false);
-                }}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 active:scale-95 transition-all"
+                onClick={() => setWatchlist([])}
+                className="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
               >
-                적용하기 ({selectedTags.length}개 태그 필터 적용)
+                전체 해제
               </button>
               <button
                 onClick={() => setIsTagModalOpen(false)}
-                className="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs active:scale-95 transition-all"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs"
               >
                 닫기
               </button>
@@ -844,7 +621,7 @@ export default function App() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-sm font-bold text-white bg-slate-950 px-2.5 py-0.5 rounded border border-slate-800">
-                    {selectedVuln.cveId}
+                    {selectedVuln.id}
                   </span>
                   {getSeverityBadge(selectedVuln.severity, selectedVuln.cvss)}
                 </div>
@@ -863,13 +640,15 @@ export default function App() {
             {/* Modal Scrollable Body */}
             <div className="p-4 space-y-4 overflow-y-auto flex-1 text-xs">
               {/* Exploited Alert Box */}
-              {selectedVuln.exploitedInWild && (
+              {selectedVuln.kev && (
                 <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-start gap-2.5 text-rose-300">
                   <Flame className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="font-bold text-rose-200 text-xs">실제 침해 공격에 악용 중 (CISA KEV 등재)</h4>
+                    <h4 className="font-bold text-rose-200 text-xs">실제 공격에 악용됨 (CISA KEV {selectedVuln.kev.dateAdded} 등재)</h4>
                     <p className="text-[11px] text-rose-300/80 mt-0.5 leading-relaxed">
-                      공격자 및 해킹 조직에 의해 활발히 익스플로잇되고 있는 취약점입니다. 시스템 관리자는 최우선 순위로 조치를 적용해야 합니다.
+                      최우선으로 조치하십시오. 미국 연방기관 조치 기한: {selectedVuln.kev.dueDate}
+                      {selectedVuln.kev.ransomware && ' · 랜섬웨어 악용 확인'}
+                      {selectedVuln.kev.cves && ` · 해당 CVE: ${selectedVuln.kev.cves.join(', ')}`}
                     </p>
                   </div>
                 </div>
@@ -893,12 +672,23 @@ export default function App() {
                   영향 받는 시스템 및 버전
                 </h4>
                 <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800 space-y-1.5">
-                  {selectedVuln.affected.map((aff, i) => (
-                    <div key={i} className="flex items-center gap-2 text-slate-300 font-mono text-[11px]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
-                      <span>{aff}</span>
+                  {selectedVuln.products.length === 0 && (
+                    <div className="text-slate-400 text-[11px]">제품 정보 미제공 · 아래 권고 링크를 확인하십시오.</div>
+                  )}
+                  {selectedVuln.products.map((p) => (
+                    <div key={productLabel(p)} className="flex items-start gap-2 text-slate-300 font-mono text-[11px]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 mt-1.5" />
+                      <span>
+                        {productLabel(p)}
+                        {p.versions.length > 0 && ` (${p.versions.join(', ')})`}
+                      </span>
                     </div>
                   ))}
+                  {selectedVuln.relatedCves && selectedVuln.relatedCves.length > 0 && (
+                    <div className="text-slate-400 text-[11px] break-words">
+                      관련 CVE: {selectedVuln.relatedCves.join(', ')}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -909,7 +699,7 @@ export default function App() {
                   대응 및 보안 조치 가이드
                 </h4>
                 <div className="bg-emerald-950/20 border border-emerald-500/30 p-3 rounded-xl text-emerald-200 leading-relaxed font-medium">
-                  {selectedVuln.solution}
+                  {solutionOf(selectedVuln)}
                 </div>
               </div>
 
