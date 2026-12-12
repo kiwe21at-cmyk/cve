@@ -11,7 +11,7 @@ const KISA_BASE = 'https://www.boho.or.kr';
 const KISA_UA = 'Mozilla/5.0 (compatible; SecVigilBot/1.0)';
 
 const DAY = 24 * 60 * 60 * 1000;
-const MIN_SCORE = 7.0; // 이 점수 미만(MEDIUM 이하)은 수집하지 않는다
+const MIN_SCORE = 4.0; // 이 점수 미만(LOW)은 수집하지 않는다
 const WINDOW_OPTIONS = [3, 2, 1]; // CVE 수집 기간(일). 건수가 많으면 짧은 기간을 택한다
 const MAX_ITEMS = 300;
 const LOW_VOLUME_DAYS = 7; // KEV, KISA는 건수가 적어 7일 유지
@@ -349,7 +349,7 @@ async function buildFeed() {
     const exploited = n.cveIds.filter((id) => kev.has(id));
     const scored = scores.filter((s) => s !== null);
     const max = scored.length ? Math.max(...scored) : null;
-    // 관련 CVE 전부가 MEDIUM 이하로 확인되고 악용 사례가 없으면 제외
+    // 관련 CVE 전부가 MEDIUM 미만으로 확인되고 악용 사례가 없으면 제외
     if (n.cveIds.length && scored.length === n.cveIds.length && max < MIN_SCORE && !exploited.length) continue;
     // 일부만 점수가 확인되고 모두 낮으면 '미정'으로 둔다
     const score = max !== null && isLowRisk(max) ? null : max;

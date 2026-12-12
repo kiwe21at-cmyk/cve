@@ -48,7 +48,7 @@ export default function App() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'EXPLOITED' | 'KISA'>('ALL');
+  const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'EXPLOITED' | 'KISA'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVuln, setSelectedVuln] = useState<Vulnerability | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -109,6 +109,7 @@ export default function App() {
     return tagFilteredVulns.filter((v) => {
       if (selectedFilter === 'CRITICAL' && v.severity !== 'CRITICAL') return false;
       if (selectedFilter === 'HIGH' && v.severity !== 'HIGH') return false;
+      if (selectedFilter === 'MEDIUM' && v.severity !== 'MEDIUM') return false;
       if (selectedFilter === 'EXPLOITED' && !v.kev) return false;
       if (selectedFilter === 'KISA' && v.kind !== 'kisa') return false;
       if (!query) return true;
@@ -378,6 +379,16 @@ export default function App() {
             고위험 (High)
           </button>
           <button
+            onClick={() => setSelectedFilter('MEDIUM')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+              selectedFilter === 'MEDIUM'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+            }`}
+          >
+            중간 (Medium)
+          </button>
+          <button
             onClick={() => setSelectedFilter('EXPLOITED')}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
               selectedFilter === 'EXPLOITED'
@@ -508,7 +519,7 @@ export default function App() {
 
         {feed?.stats.published !== undefined && (
           <p className="text-[10px] text-slate-500 leading-relaxed text-center">
-            CVE 최근 {feed.windowDays}일 게시 {feed.stats.published}건 중 CVSS 7.0 미만 {feed.stats.excludedLowRisk}건 제외. 점수 미정과 악용
+            CVE 최근 {feed.windowDays}일 게시 {feed.stats.published}건 중 CVSS 4.0 미만 {feed.stats.excludedLowRisk}건 제외. 점수 미정과 악용
             확인 항목은 포함합니다.
           </p>
         )}
