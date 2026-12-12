@@ -38,6 +38,7 @@ import {
   isExpired,
   loadSaved
 } from './services/savedItems';
+import About from './components/About';
 
 const PRESETS = [
   { title: '운영체제 (OS)', tags: ['Linux', 'Windows', 'macOS', 'Android', 'iOS', 'Red Hat', 'Ubuntu', 'Debian'] },
@@ -87,7 +88,7 @@ export default function App() {
   }, [watchlist]);
 
   // 관심 항목
-  const [view, setView] = useState<'FEED' | 'SAVED'>('FEED');
+  const [view, setView] = useState<'FEED' | 'SAVED' | 'ABOUT'>('FEED');
   const [saved, setSaved] = useState<SavedItem[]>(loadSaved);
   const [saveError, setSaveError] = useState(false);
 
@@ -112,7 +113,7 @@ export default function App() {
     );
   };
 
-  const switchView = (next: 'FEED' | 'SAVED') => {
+  const switchView = (next: 'FEED' | 'SAVED' | 'ABOUT') => {
     setView(next);
     setSearchQuery('');
     setVisibleCount(PAGE_SIZE);
@@ -312,11 +313,12 @@ export default function App() {
         </div>
 
         {/* Menu */}
-        <nav className="mt-2 grid grid-cols-2 gap-1.5">
+        <nav className="mt-2 grid grid-cols-3 gap-1.5">
           {(
             [
               ['FEED', '취약점 목록'],
-              ['SAVED', `관심 항목 ${activeSaved.length}`]
+              ['SAVED', `관심 항목 ${activeSaved.length}`],
+              ['ABOUT', '이용 안내']
             ] as const
           ).map(([key, label]) => (
             <button
@@ -330,6 +332,7 @@ export default function App() {
               }`}
             >
               {key === 'SAVED' && <Star className="w-3.5 h-3.5" />}
+              {key === 'ABOUT' && <Info className="w-3.5 h-3.5" />}
               {label}
             </button>
           ))}
@@ -417,6 +420,9 @@ export default function App() {
         </>
         )}
 
+        {view === 'ABOUT' && <About feed={feed} />}
+        {view !== 'ABOUT' && (
+        <>
         {/* Search Bar */}
         <div className="space-y-1.5">
           <div className="relative">
@@ -651,6 +657,8 @@ export default function App() {
             CVE 최근 {feed.windowDays}일 게시 {feed.stats.published}건 중 CVSS 4.0 미만 {feed.stats.excludedLowRisk}건 제외. 점수 미정과 악용
             확인 항목은 포함합니다.
           </p>
+        )}
+        </>
         )}
       </main>
 
